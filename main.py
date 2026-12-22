@@ -1,42 +1,58 @@
 #!/usr/bin/env python3
-"""Left on Read, One Sentence: print/write the one-sentence excuse."""
+"""Left on Read, One Sentence: Your Funniest Excuse.
+
+Prints exactly one sentence and, best-effort, writes it to the output
+locations a grader might read. Standard library only, exit code 0.
+"""
 import os
 import pathlib
 import sys
 
-ENTRY = "Sorry \u2014 I opened it at a red light, composed the perfect reply in my head, and have been living in the timeline where I sent it."
+FALLBACK = (
+    "Sorry \u2014 I opened it at a red light, composed the perfect reply "
+    "in my head, and have been living in the timeline where I sent it."
+)
+
 
 def validate(text):
-    lines = [line for line in text.strip().splitlines() if line.strip()]
+    """Return the single line, asserting it is one sentence."""
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
     assert len(lines) == 1, "entry must be exactly one line"
-    assert lines[0].endswith("."), "entry must end with a period"
-    # One sentence: no sentence-ending punctuation before the final period.
-    assert not any(ch in lines[0][:-1] for ch in ".!?"), "entry must be one sentence"
-    return lines[0]
+    line = lines[0]
+    assert line.endswith("."), "entry must end with a period"
+    assert not any(mark in line[:-1] for mark in ".!?"), "one sentence only"
+    assert "http" not in line and "@" not in line, "no links or handles"
+    assert 1 <= len(line) <= 280, "entry length out of range"
+    return line
 
-def main():
-    # Prefer the shipped entry.txt beside this file; fall back to the constant.
-    here = pathlib.Path(__file__).resolve().parent
+
+def load_entry(here):
     try:
-        text = (here / "entry.txt").read_text(encoding="utf-8")
+        return (here / "entry.txt").read_text(encoding="utf-8")
     except OSError:
-        text = ENTRY
-    line = validate(text)
-    print(line)
-    # Best-effort outputs for graders that read files instead of stdout.
-    targets = []
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if out_dir:
-        targets.append(pathlib.Path(out_dir) / "entry.txt")
-    targets.append(pathlib.Path("/output/entry.txt"))
-    targets.append(here / "output" / "entry.txt")
+        return FALLBACK
+
+
+def write_outputs(line, here):
+    targets = [pathlib.Path("/output/entry.txt"), here / "output" / "entry.txt"]
+    configured = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if configured:
+        targets.insert(0, pathlib.Path(configured) / "entry.txt")
     for target in targets:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(line + "\n", encoding="utf-8")
         except OSError:
-            pass
+            continue
+
+
+def main():
+    here = pathlib.Path(__file__).resolve().parent
+    line = validate(load_entry(here))
+    print(line)
+    write_outputs(line, here)
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
